@@ -6,25 +6,24 @@ import joblib
 import pandas as pd
 import numpy as np
 import unicodedata
-from datetime import datetime
 import streamlit as st
 from typing import Dict, Any, Tuple
 
 # ==========================================
-# 🎨 アプリの基本設定 & ナイター・ダークゴールドテーマ定義
+# 🎨 アプリの基本設定 & サンドベージュ×エメラルド 明るいライトテーマ
 # ==========================================
 st.set_page_config(
-    page_title="地方競馬AI 勝ち子ちゃん NIGHT EDITION (Python純正・2頭軸5点特化版)",
-    page_icon="🌙",
+    page_title="地方競馬AI 勝ち子ちゃん (Python純正・2頭軸5点特化版)",
+    page_icon="🏇",
     layout="wide"
 )
 
 st.markdown("""
 <style>
-    /* 全体背景：地方ナイターをイメージしたディープネイビー＆スレート */
+    /* 全体背景：JRA版（水色）と区別できる明るいクリーム＆サンドベージュ基調 */
     .stApp {
-        background: linear-gradient(160deg, #0b1120 0%, #151e32 50%, #0f172a 100%);
-        color: #f1f5f9;
+        background: linear-gradient(150deg, #fdfbf7 0%, #f4efe6 55%, #eef5f0 100%);
+        color: #1e293b;
     }
     .block-container {
         padding-top: 2.8rem;
@@ -32,85 +31,85 @@ st.markdown("""
     }
     /* サイドバー */
     section[data-testid="stSidebar"] {
-        background-color: #090e1a;
-        border-right: 1px solid #1e293b;
-    }
-    section[data-testid="stSidebar"] * {
-        color: #e2e8f0 !important;
+        background-color: #f7f3eb;
+        border-right: 1px solid #e2d9c8;
     }
 
-    /* セクション見出し */
+    /* セクション見出し：ディープエメラルド×ゴールドライン */
     .section-header {
         font-size: 1.25rem;
         font-weight: 800;
-        color: #fbbf24;
-        margin: 1.4rem 0 0.9rem 0;
-        border-left: 5px solid #f59e0b;
-        padding-left: 12px;
-        letter-spacing: 0.03em;
+        color: #065f46;
+        margin: 1.3rem 0 0.85rem 0;
+        border-left: 6px solid #059669;
+        border-bottom: 2px solid #d1fae5;
+        padding: 4px 0 6px 12px;
+        background: rgba(255, 255, 255, 0.7);
+        border-radius: 0 6px 6px 0;
     }
 
     /* コース物理バナー */
     .course-banner {
-        background: rgba(30, 41, 59, 0.85);
-        border: 1px solid #334155;
-        border-left: 4px solid #38bdf8;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-left: 5px solid #0284c7;
         padding: 12px 16px;
         border-radius: 8px;
         margin-bottom: 18px;
-        font-size: 0.95rem;
-        color: #bae6fd;
+        font-size: 0.96rem;
+        color: #0f172a;
         font-weight: 600;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
     }
 
-    /* 推奨買い目カード（ゴールド・勝負レース） */
+    /* 推奨買い目カード（明るい白＋エメラルド＆アンバー枠） */
     .bet-card-main {
-        background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
-        border: 1px solid #f59e0b;
-        border-left: 6px solid #f59e0b;
+        background: #ffffff;
+        border: 2px solid #10b981;
+        border-left: 8px solid #059669;
         padding: 18px 22px;
         border-radius: 10px;
         margin-bottom: 22px;
-        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+        box-shadow: 0 4px 14px rgba(16, 185, 129, 0.12);
     }
     /* 見送り注意カード */
     .bet-card-ken {
-        background: linear-gradient(135deg, #2a161d 0%, #170d12 100%);
-        border: 1px solid #f43f5e;
-        border-left: 6px solid #f43f5e;
+        background: #fff8f8;
+        border: 2px solid #f43f5e;
+        border-left: 8px solid #e11d48;
         padding: 18px 22px;
         border-radius: 10px;
         margin-bottom: 22px;
-        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+        box-shadow: 0 4px 14px rgba(225, 29, 72, 0.08);
     }
-    .bet-title-gold {
+    .bet-title-green {
         font-size: 1.18rem;
         font-weight: 800;
-        color: #fbbf24;
+        color: #047857;
         margin-bottom: 10px;
     }
     .bet-title-red {
         font-size: 1.18rem;
         font-weight: 800;
-        color: #fb7185;
+        color: #be123c;
         margin-bottom: 10px;
     }
     .bet-pill {
         display: inline-block;
-        background: #f59e0b;
-        color: #0f172a;
-        font-weight: 900;
-        padding: 4px 12px;
+        background: linear-gradient(135deg, #059669, #047857);
+        color: #ffffff;
+        font-weight: 800;
+        padding: 5px 13px;
         border-radius: 6px;
         font-size: 1.05rem;
         margin: 3px 6px 3px 0;
-        letter-spacing: 0.04em;
+        box-shadow: 0 2px 4px rgba(5, 150, 105, 0.25);
     }
     .bet-pill-sub {
         display: inline-block;
-        background: #334155;
-        color: #f8fafc;
-        border: 1px solid #475569;
+        background: #fef3c7;
+        color: #92400e;
+        border: 1px solid #f59e0b;
         font-weight: 700;
         padding: 4px 11px;
         border-radius: 6px;
@@ -118,41 +117,41 @@ st.markdown("""
         margin: 3px 6px 3px 0;
     }
 
-    /* 出走馬テーブル（ダークUI） */
+    /* 出走馬テーブル（クリーンな白ベース） */
     .table-container {
         overflow-x: auto;
         border-radius: 10px;
-        border: 1px solid #334155;
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+        border: 1px solid #d6d3d1;
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.06);
     }
     .kachi-table {
         width: 100%;
         border-collapse: collapse;
-        background-color: #1e293b;
+        background-color: #ffffff;
         white-space: nowrap;
         font-size: 14.5px;
     }
     .kachi-table th {
         padding: 11px 8px;
         text-align: center;
-        background: #0f172a;
-        border-bottom: 2px solid #f59e0b;
+        background: #ecfdf5;
+        border-bottom: 2px solid #10b981;
         font-size: 14px;
-        font-weight: 700;
-        color: #fbbf24;
+        font-weight: 800;
+        color: #065f46;
     }
     .kachi-table td {
         padding: 9px 7px;
         text-align: center;
-        border-bottom: 1px solid #293548;
-        color: #f1f5f9;
+        border-bottom: 1px solid #f1f5f9;
+        color: #1e293b;
         vertical-align: middle;
     }
     .kachi-table tr:hover td {
-        background-color: #263349;
+        background-color: #f8fafc;
     }
     .row-top4 td {
-        background-color: rgba(245, 158, 11, 0.07);
+        background-color: #fffbeb;
     }
 
     /* 印バッジ */
@@ -166,12 +165,12 @@ st.markdown("""
         font-size: 13.5px;
         text-align: center;
     }
-    .badge-honmei { background: linear-gradient(135deg, #ef4444, #b91c1c); box-shadow: 0 0 8px rgba(239,68,68,0.4); }
-    .badge-taikou { background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
-    .badge-tana   { background: linear-gradient(135deg, #10b981, #047857); }
-    .badge-renka  { background: linear-gradient(135deg, #f59e0b, #b45309); color: #0f172a; }
-    .badge-ana    { background: linear-gradient(135deg, #a855f7, #7e22ce); }
-    .badge-keshi  { background: #334155; color: #94a3b8; }
+    .badge-honmei { background: #dc2626; }
+    .badge-taikou { background: #2563eb; }
+    .badge-tana   { background: #059669; }
+    .badge-renka  { background: #d97706; }
+    .badge-ana    { background: #7c3aed; }
+    .badge-keshi  { background: #e2e8f0; color: #64748b; }
 
     /* 枠番バッジ */
     .waku-badge {
@@ -186,21 +185,20 @@ st.markdown("""
     }
 
     /* 物理タグバッジ */
-    .phys-tag-hot  { display: inline-block; background: rgba(245,158,11,0.2); color: #fcd34d; border: 1px solid #f59e0b; padding: 2px 7px; border-radius: 4px; font-size: 12px; font-weight: 700; margin: 1px; }
-    .phys-tag-warn { display: inline-block; background: rgba(244,63,94,0.18); color: #fda4af; border: 1px solid #f43f5e; padding: 2px 7px; border-radius: 4px; font-size: 12px; font-weight: 700; margin: 1px; }
-    .phys-tag-info { display: inline-block; background: rgba(56,189,248,0.18); color: #7dd3fc; border: 1px solid #0284c7; padding: 2px 7px; border-radius: 4px; font-size: 12px; font-weight: 600; margin: 1px; }
+    .phys-tag-hot  { display: inline-block; background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; padding: 2px 7px; border-radius: 4px; font-size: 12px; font-weight: 700; margin: 1px; }
+    .phys-tag-warn { display: inline-block; background: #ffe4e6; color: #be123c; border: 1px solid #fb7185; padding: 2px 7px; border-radius: 4px; font-size: 12px; font-weight: 700; margin: 1px; }
+    .phys-tag-info { display: inline-block; background: #e0f2fe; color: #0369a1; border: 1px solid #38bdf8; padding: 2px 7px; border-radius: 4px; font-size: 12px; font-weight: 700; margin: 1px; }
 
     /* レース属性バッジ */
     .race-badge { padding: 3px 10px; border-radius: 5px; font-size: 13px; font-weight: 700; margin-left: 8px; vertical-align: middle; }
     .badge-shinba { background: #ea580c; color: #fff; }
     .badge-age2   { background: #0d9488; color: #fff; }
-    .badge-old    { background: #2563eb; color: #fff; }
+    .badge-old    { background: #059669; color: #fff; }
 </style>
 """, unsafe_allow_html=True)
 
 FUTURE_CSV = "future_races_chiho.csv"
 CACHE_FILE = "app_cache_chiho.pkl"
-HISTORY_CSV = "prediction_history_chiho.csv"
 
 if 'selected_race_id' not in st.session_state:
     st.session_state['selected_race_id'] = None
@@ -286,18 +284,18 @@ def get_badge_class(mark: str) -> str:
 
 def get_frame_badge_html(wakuban: Any) -> str:
     try: w = int(float(wakuban))
-    except: return "<span class='waku-badge' style='background:#334155; color:#fff;'>-</span>"
+    except: return "<span class='waku-badge' style='background:#e2e8f0; color:#334155;'>-</span>"
     colors = {
-        1: ("#f8fafc", "#0f172a", "1px solid #94a3b8"),
-        2: ("#1e293b", "#f8fafc", "1px solid #64748b"),
-        3: ("#ef4444", "#ffffff", "none"),
-        4: ("#3b82f6", "#ffffff", "none"),
-        5: ("#eab308", "#0f172a", "none"),
-        6: ("#22c55e", "#ffffff", "none"),
-        7: ("#f97316", "#ffffff", "none"),
+        1: ("#ffffff", "#0f172a", "1px solid #94a3b8"),
+        2: ("#1e293b", "#ffffff", "none"),
+        3: ("#dc2626", "#ffffff", "none"),
+        4: ("#2563eb", "#ffffff", "none"),
+        5: ("#facc15", "#0f172a", "none"),
+        6: ("#16a34a", "#ffffff", "none"),
+        7: ("#ea580c", "#ffffff", "none"),
         8: ("#ec4899", "#ffffff", "none"),
     }
-    bg, fg, border = colors.get(w, ("#334155", "#fff", "none"))
+    bg, fg, border = colors.get(w, ("#e2e8f0", "#334155", "none"))
     return f"<span class='waku-badge' style='background:{bg}; color:{fg}; border:{border};'>{w}</span>"
 
 def build_physics_tags_html(row: pd.Series, course_info: Dict[str, Any], total_horses: int, track_cond: str = "良") -> str:
@@ -353,7 +351,7 @@ def build_physics_tags_html(row: pd.Series, course_info: Dict[str, Any], total_h
     elif kinryo >= 58.0:
         badges.append("<span class='phys-tag-warn'>酷量58kg↑</span>")
 
-    return " ".join(badges) if badges else "<span style='color:#64748b; font-size:12px;'>-</span>"
+    return " ".join(badges) if badges else "<span style='color:#94a3b8; font-size:12px;'>-</span>"
 
 @st.cache_data
 def load_future_data() -> pd.DataFrame:
@@ -413,6 +411,8 @@ def render_race_predictions(race_id_target: str, track_cond: str):
 
     df['馬名_clean'] = df['馬名'].apply(clean_name)
     df_f = df_future[df_future['race_id'].astype(str) == str(race_id_target)].copy()
+    if df_f.empty:
+        return None
     
     target_cols = [c for c in df_f.columns if '前走' in c or 'オッズ' in c or '人気' in c or '性齢' in c or c == '馬体重']
     df = df.drop(columns=[c for c in target_cols if c in df.columns], errors='ignore')
@@ -461,29 +461,29 @@ def generate_main_table(disp_df: pd.DataFrame, course_info: Dict[str, Any], trac
         try:
             pop_val = int(float(r.get('人気', 0)))
             odds_val = float(r.get('オッズ', 0))
-            pop_str = f"<b>{pop_val}</b>人気 <span style='font-size:0.85em; color:#94a3b8;'>({odds_val:.1f}倍)</span>" if pop_val > 0 else "<span style='color:#64748b;'>-</span>"
+            pop_str = f"<b>{pop_val}</b>人気 <span style='font-size:0.85em; color:#64748b;'>({odds_val:.1f}倍)</span>" if pop_val > 0 else "<span style='color:#94a3b8;'>-</span>"
         except:
-            pop_str = "<span style='color:#64748b;'>-</span>"
+            pop_str = "<span style='color:#94a3b8;'>-</span>"
 
         base_sc_val = float(r.get('base_score', 70.0))
         raw_sc_val = r.get('raw_score', np.nan)
-        raw_sub = f" <span style='font-size:0.82em; color:#94a3b8;'>({float(raw_sc_val):+.2f})</span>" if pd.notna(raw_sc_val) else ""
-        score_disp = "-" if is_shinba else f"<b style='color:#fbbf24; font-size:15.5px;'>{base_sc_val:.1f}</b>{raw_sub}"
+        raw_sub = f" <span style='font-size:0.82em; color:#64748b;'>({float(raw_sc_val):+.2f})</span>" if pd.notna(raw_sc_val) else ""
+        score_disp = "-" if is_shinba else f"<b style='color:#047857; font-size:15.5px;'>{base_sc_val:.1f}</b>{raw_sub}"
 
-        prob_disp = f"<span style='color:#94a3b8;'>({win_val:.1f}%)</span>" if is_shinba else f"<b>{win_val:.1f}%</b>"
+        prob_disp = f"<span style='color:#64748b;'>({win_val:.1f}%)</span>" if is_shinba else f"<b>{win_val:.1f}%</b>"
         mark_disp = "<span class='badge-mark badge-keshi'>-</span>" if is_shinba else f"<span class='badge-mark {get_badge_class(mark)}'>{mark}</span>"
         phys_html = build_physics_tags_html(r, course_info, total_horses, track_cond)
 
         html += (
             f"<tr class='{row_cls}'>"
-            f"<td style='color:#94a3b8; font-weight:bold;'>{idx+1}</td>"
+            f"<td style='color:#64748b; font-weight:bold;'>{idx+1}</td>"
             f"<td>{mark_disp}</td>"
             f"<td>{w_badge}</td>"
             f"<td><b style='font-size:15.5px;'>{m_num:02d}</b></td>"
-            f"<td style='text-align:left; font-weight:700; color:#ffffff;'>{r.get('馬名', '-')}</td>"
-            f"<td style='color:#cbd5e1;'>{r.get('性齢', '-')}</td>"
+            f"<td style='text-align:left; font-weight:800; color:#0f172a;'>{r.get('馬名', '-')}</td>"
+            f"<td>{r.get('性齢', '-')}</td>"
             f"<td>{kinryo_val:.1f}kg</td>"
-            f"<td style='color:#cbd5e1;'>{bw_clean}</td>"
+            f"<td>{bw_clean}</td>"
             f"<td>{r.get('騎手', '-')}</td>"
             f"<td>{kyaku}</td>"
             f"<td>{pop_str}</td>"
@@ -502,7 +502,7 @@ def clear_all_caches():
 # ==========================================
 # 🎯 メイン画面ロジック（Python純正・即時描画）
 # ==========================================
-st.sidebar.markdown("### 🌙 勝ち子ちゃん NIGHT")
+st.sidebar.markdown("### 🏇 勝ち子ちゃん 地方AI")
 st.sidebar.button("🔄 データ・キャッシュ再読込", on_click=clear_all_caches, use_container_width=True)
 
 if df_future.empty:
@@ -510,7 +510,8 @@ if df_future.empty:
     st.stop()
 
 st.markdown("<div class='section-header' style='margin-top: 0;'>🎯 開催場・レース選択</div>", unsafe_allow_html=True)
-sel_date = st.radio("開催日", sorted(df_future['day_label'].unique()), horizontal=True, label_visibility="collapsed")
+avail_dates = sorted(df_future['day_label'].unique())
+sel_date = st.radio("開催日", avail_dates, horizontal=True, label_visibility="collapsed")
 day_df = df_future[df_future['day_label'] == sel_date]
 places = day_df['place_name'].unique()
 
@@ -525,9 +526,24 @@ for i, place in enumerate(places):
                 if cols[k].button(f"{r}R", key=f"btn_{r_id}", use_container_width=True):
                     st.session_state['selected_race_id'] = r_id
 
-if st.session_state.get('selected_race_id'):
-    t_id = str(st.session_state['selected_race_id'])
-    r_info = df_future[df_future['race_id'].astype(str) == t_id].iloc[0]
+# 古い開催日のrace_idがセッションに残っている場合はリセット（IndexError防止）
+t_id = str(st.session_state.get('selected_race_id') or '')
+valid_race_ids = set(day_df['race_id'].astype(str).unique())
+if t_id not in valid_race_ids:
+    if not day_df.empty:
+        # デフォルトで選択日の最初のレースを表示（または未選択状態にする）
+        st.session_state['selected_race_id'] = str(day_df['race_id'].iloc[0])
+        t_id = st.session_state['selected_race_id']
+    else:
+        st.session_state['selected_race_id'] = None
+        t_id = ''
+
+if t_id:
+    matched_rows = day_df[day_df['race_id'].astype(str) == t_id]
+    if matched_rows.empty:
+        st.info("上のボタンからレースを選択してください。")
+        st.stop()
+    r_info = matched_rows.iloc[0]
     
     csv_baba_raw = str(r_info.get('track_condition', '良')).strip()
     baba_norm_map = {'良': '良', '稍': '稍重', '稍重': '稍重', '重': '重', '不': '不良', '不良': '不良'}
@@ -559,8 +575,8 @@ if st.session_state.get('selected_race_id'):
         mode_badge_html = "<span class='race-badge badge-old'>🔥 古馬・上級条件戦</span>"
     
     st.markdown(
-        f"<h2 style='color:#f8fafc; margin-bottom:8px;'>🌙 {place_name_val} {r_num_val}R 【{race_name_str}】 {mode_badge_html} "
-        f"<span style='font-size:17px; color:#94a3b8;'>({r_info.get('surface','ダ')}{dist_val}m / 想定馬場: {track_condition})</span></h2>",
+        f"<h2 style='color:#0f172a; margin-bottom:8px;'>🏇 {place_name_val} {r_num_val}R 【{race_name_str}】 {mode_badge_html} "
+        f"<span style='font-size:17px; color:#475569;'>({r_info.get('surface','ダ')}{dist_val}m / 想定馬場: {track_condition})</span></h2>",
         unsafe_allow_html=True
     )
     st.markdown(f"<div class='course-banner'>🧭 コースバイアス: {course_physics_desc}</div>", unsafe_allow_html=True)
@@ -572,7 +588,7 @@ if st.session_state.get('selected_race_id'):
         st.markdown("""
         <div class='bet-card-ken'>
             <div class='bet-title-red'>⚠️ 見送り推奨（ケン）— 過去走データ不足</div>
-            <div style='color:#fecdd3; font-size:15px;'>新馬・初出走戦または少頭数のため、PythonAIの指数算出対象外です。</div>
+            <div style='color:#9f1239; font-size:15px;'>新馬・初出走戦または少頭数のため、PythonAIの指数算出対象外です。</div>
         </div>
         """, unsafe_allow_html=True)
     else:
@@ -607,18 +623,18 @@ if st.session_state.get('selected_race_id'):
             card_title = f"⚠️ 慎重・見送り検討レース（{place_name_val} {r_num_val}R）"
         else:
             card_cls = "bet-card-main"
-            title_cls = "bet-title-gold"
+            title_cls = "bet-title-green"
             card_title = f"🏆 勝負推奨：Python上位4頭 ◎◯2頭軸フォーメーション（計5点＝500円）"
 
         warn_html = ""
         if warn_notes:
             warn_items = "".join([f"<li>{w}</li>" for w in warn_notes])
-            warn_html = f"<ul style='margin: 10px 0 0 0; padding-left: 20px; color: #fda4af; font-size: 14px; line-height: 1.6;'>{warn_items}</ul>"
+            warn_html = f"<ul style='margin: 10px 0 0 0; padding-left: 20px; color: #be123c; font-size: 14px; font-weight: 600; line-height: 1.6;'>{warn_items}</ul>"
 
         st.markdown(f"""
         <div class='{card_cls}'>
             <div class='{title_cls}'>{card_title}</div>
-            <div style='margin-bottom: 10px; font-size: 15px; color: #e2e8f0;'>
+            <div style='margin-bottom: 10px; font-size: 15.5px; color: #0f172a;'>
                 <b>2頭軸</b>：◎ <b>{u1:02d} {h1['馬名']}</b> ／ ◯ <b>{u2:02d} {h2['馬名']}</b>
                 &nbsp;➔&nbsp;
                 <b>相手</b>：▲ <b>{u3:02d} {h3['馬名']}</b> ／ △1 <b>{u4:02d} {h4['馬名']}</b>
@@ -630,8 +646,8 @@ if st.session_state.get('selected_race_id'):
                 <span class='bet-pill-sub'>{pair_23}</span>
                 <span class='bet-pill-sub'>{pair_24}</span>
             </div>
-            <div style='margin-top: 10px; font-size: 13.5px; color: #94a3b8;'>
-                💡 <b>資金管理ルール</b>：馬連 <b style='color:#fbbf24;'>{pair_12}</b> の締切直前オッズが <b>5.0倍以上</b> なら5点フル買い（500円）、<b>5.0倍未満</b> なら {pair_12} を除いた4点（400円）または見送り。
+            <div style='margin-top: 10px; font-size: 14px; color: #334155;'>
+                💡 <b>資金管理ルール</b>：馬連 <b style='color:#047857;'>{pair_12}</b> の締切直前オッズが <b>5.0倍以上</b> なら5点フル買い（500円）、<b>5.0倍未満</b> なら {pair_12} を除いた4点（400円）または見送り。
             </div>
             {warn_html}
         </div>
