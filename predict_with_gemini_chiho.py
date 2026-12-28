@@ -473,10 +473,10 @@ def render_race_predictions(race_id_target: str, track_cond: str):
     return df
 
 # ==========================================
-# 📝 Gemini読み込み用テキスト生成関数（印・点数・勝率・買い目）
+# 📝 Gemini読み込み用テキスト生成関数（コメント生成に必要な全要素入り・買い目なし）
 # ==========================================
 def build_race_mark_text_for_gemini(r_info: pd.Series, res_df: pd.DataFrame, track_cond: str, is_shinba: bool = False) -> str:
-    """Geminiにそのまま読ませるための構造化テキスト（1レース分）"""
+    """Geminiに根拠のある予想コメントを書かせるための構造化テキスト（1レース分）"""
     place = r_info.get('place_name', '地方')
     r_num = int(r_info.get('r_num', 1))
     r_name = str(r_info.get('race_name', ''))
@@ -484,24 +484,35 @@ def build_race_mark_text_for_gemini(r_info: pd.Series, res_df: pd.DataFrame, tra
     surf = r_info.get('surface', 'ダ')
     date_str = str(r_info.get('day_label', ''))
 
+    course_info = get_course_physics_info(place, dist)
+    bias_summary = course_info.get("summary", "")
+    total_horses = len(res_df)
+
     lines = [
-        f"[RACE] date={date_str} track={place} r={r_num} name={r_name} course={surf}{dist}m baba={track_cond}"
+        f"[RACE] date={date_str} track={place} r={r_num} name={r_name} course={surf}{dist}m baba={track_cond} headcount={total_horses}",
+        f"[BIAS] {bias_summary}"
     ]
 
     if is_shinba or len(res_df) < 4:
         lines.append("[STATUS] SKIP (shinba_or_insufficient_data)")
         return "\n".join(lines) + "\n"
 
-    # 上位5頭（◎, ◯, ▲, △1, 注）を印・馬番・馬名・指数・生値・勝率・人気・オッズで出力
+    # 上位5頭（◎, ◯, ▲, △1, 注）の全情報を出力
     for idx in range(min(5, len(res_df))):
         row = res_df.iloc[idx]
         mark = row.get('印', '消')
+        waku = row.get('枠番', '-')
         u_num = int(float(row['馬番']))
         name = row.get('馬名', '-')
+        jockey = str(row.get('騎手', '-')).strip()
+        kyaku = str(row.get('公式脚質', row.get('脚質_アプリ用', '-'))).strip()
+        kinryo = float(row.get('斤量', 55.0))
+        bw_clean = format_body_weight_clean(row.get('馬体重'))
         score = float(row.get('base_score', 70.0))
         raw_val = row.get('raw_score', np.nan)
         raw_str = f"{float(raw_val):+.3f}" if pd.notna(raw_val) else "NA"
         prob = float(row.get('win_prob', 0.0)) * 100
+
         try:
             pop_val = int(float(row.get('人気', 0)))
             pop_str = str(pop_val) if pop_val > 0 else "NA"
@@ -512,17 +523,17 @@ def build_race_mark_text_for_gemini(r_info: pd.Series, res_df: pd.DataFrame, tra
             odds_str = f"{odds_val:.1f}" if odds_val > 0 else "NA"
         except:
             odds_str = "NA"
+
+        # HTMLタグを除去した物理タグ文字列
+        phys_html = build_physics_tags_html(row, course_info, total_horses, track_cond)
+        phys_txt = re.sub(r'<[^>]+>', ' ', phys_html).strip()
+        phys_txt = re.sub(r'\s+', ',', phys_txt) if phys_txt and phys_txt != '-' else "none"
+
         lines.append(
-            f"{mark} {u_num:02d} {name} | score={score:.1f} raw={raw_str} prob={prob:.1f}% pop={pop_str} odds={odds_str}"
+            f"{mark} {waku}枠{u_num:02d} {name} | jockey={jockey} style={kyaku} wt={kinryo:.1f}kg bw={bw_clean} "
+            f"score={score:.1f} raw={raw_str} prob={prob:.1f}% pop={pop_str} odds={odds_str} tags={phys_txt}"
         )
 
-    u1, u2, u3, u4 = [int(float(res_df.iloc[i]['馬番'])) for i in range(4)]
-    p12 = f"{min(u1,u2):02d}-{max(u1,u2):02d}"
-    p13 = f"{min(u1,u3):02d}-{max(u1,u3):02d}"
-    p14 = f"{min(u1,u4):02d}-{max(u1,u4):02d}"
-    p23 = f"{min(u2,u3):02d}-{max(u2,u3):02d}"
-    p24 = f"{min(u2,u4):02d}-{max(u2,u4):02d}"
-    lines.append(f"[BET_5PT] main={p12} sub={p13},{p14},{p23},{p24} rule=cut_main_if_odds_below_5.0")
     return "\n".join(lines) + "\n"
 
 def build_all_races_mark_text_for_gemini(day_df: pd.DataFrame, track_cond: str) -> str:
@@ -532,7 +543,7 @@ def build_all_races_mark_text_for_gemini(day_df: pd.DataFrame, track_cond: str) 
     date_str = str(day_df['day_label'].iloc[0])
     blocks = [
         f"# KACHIKO_CHIHO_MARKS date={date_str} baba={track_cond} note=delta2_converted_to_chuu",
-        "# FORMAT: <mark> <umaban> <name> | score=<index> raw=<raw_score> prob=<win_prob%> pop=<pop> odds=<odds>",
+        "# FORMAT: <mark> <waku>枠<umaban> <name> | jockey= style= wt= bw= score= raw= prob= pop= odds= tags=",
         ""
     ]
 
@@ -777,10 +788,10 @@ if t_id:
         </div>
         """, unsafe_allow_html=True)
 
-    # 選択中レースの印テキストをダウンロード（Gemini読み込み用）
+    # 選択中レースの印テキストをダウンロード（Gemini読み込み用・買い目なし・全要素入り）
     single_mark_txt = build_race_mark_text_for_gemini(r_info, res_df, track_condition, is_shinba=is_shinba)
     st.download_button(
-        label=f"📥 {place_name_val}{r_num_val}R の印・点数テキストをDL (.txt / Gemini用)",
+        label=f"📥 {place_name_val}{r_num_val}R のGemini分析用テキストをDL (.txt)",
         data=single_mark_txt.encode("utf-8"),
         file_name=f"gemini_mark_{sel_date}_{place_name_val}_{r_num_val}R.txt",
         mime="text/plain",
