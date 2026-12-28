@@ -35,6 +35,39 @@ st.markdown("""
         border-right: 1px solid #e2d9c8;
     }
 
+    /* === ブラウザのダークモード対策（ボタン・ラジオ・タブを白背景×濃文字に強制固定） === */
+    .stButton > button,
+    .stDownloadButton > button {
+        background-color: #ffffff !important;
+        color: #065f46 !important;
+        border: 1.5px solid #10b981 !important;
+        border-radius: 8px !important;
+        font-weight: 800 !important;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08) !important;
+    }
+    .stButton > button:hover,
+    .stDownloadButton > button:hover {
+        background-color: #ecfdf5 !important;
+        border-color: #059669 !important;
+        color: #047857 !important;
+    }
+    div[data-testid="stRadio"] label,
+    div[data-testid="stRadio"] label p,
+    div[data-testid="stRadio"] span {
+        color: #0f172a !important;
+        font-weight: 700 !important;
+    }
+    button[data-baseweb="tab"],
+    button[data-baseweb="tab"] p {
+        color: #334155 !important;
+        font-weight: 700 !important;
+    }
+    button[data-baseweb="tab"][aria-selected="true"],
+    button[data-baseweb="tab"][aria-selected="true"] p {
+        color: #059669 !important;
+        font-weight: 800 !important;
+    }
+
     /* セクション見出し：ディープエメラルド×ゴールドライン */
     .section-header {
         font-size: 1.25rem;
@@ -69,7 +102,7 @@ st.markdown("""
         border-left: 8px solid #059669;
         padding: 18px 22px;
         border-radius: 10px;
-        margin-bottom: 22px;
+        margin-bottom: 16px;
         box-shadow: 0 4px 14px rgba(16, 185, 129, 0.12);
     }
     /* 見送り注意カード */
@@ -79,7 +112,7 @@ st.markdown("""
         border-left: 8px solid #e11d48;
         padding: 18px 22px;
         border-radius: 10px;
-        margin-bottom: 22px;
+        margin-bottom: 16px;
         box-shadow: 0 4px 14px rgba(225, 29, 72, 0.08);
     }
     .bet-title-green {
@@ -169,7 +202,7 @@ st.markdown("""
     .badge-taikou { background: #2563eb; }
     .badge-tana   { background: #059669; }
     .badge-renka  { background: #d97706; }
-    .badge-ana    { background: #7c3aed; }
+    .badge-chuu   { background: #7c3aed; }
     .badge-keshi  { background: #e2e8f0; color: #64748b; }
 
     /* 枠番バッジ */
@@ -279,7 +312,7 @@ def get_badge_class(mark: str) -> str:
     elif "◯" in mark: return "badge-taikou"
     elif "▲" in mark: return "badge-tana"
     elif "△" in mark: return "badge-renka"
-    elif "☆" in mark: return "badge-ana"
+    elif "注" in mark: return "badge-chuu"
     return "badge-keshi"
 
 def get_frame_badge_html(wakuban: Any) -> str:
@@ -386,7 +419,7 @@ def load_cache() -> Dict[str, Any]:
 df_future = load_future_data()
 
 # ==========================================
-# 🎯 データ結合 & 勝率・AI指数計算
+# 🎯 データ結合 & 勝率・AI指数計算（△2 ➔ 注 変換）
 # ==========================================
 def render_race_predictions(race_id_target: str, track_cond: str):
     if df_future.empty: return None
@@ -433,10 +466,91 @@ def render_race_predictions(race_id_target: str, track_cond: str):
         df['win_prob'] = exp_scores / exp_scores.sum()
 
     df = df.sort_values(by=['base_score', 'win_prob'], ascending=[False, False]).reset_index(drop=True)
-    mark_list = ['◎', '◯', '▲', '△1', '△2']
+    # 5番手（旧△2）を「注」に変換
+    mark_list = ['◎', '◯', '▲', '△1', '注']
     df['印'] = [mark_list[i] if i < len(mark_list) else '消' for i in range(len(df))]
 
     return df
+
+# ==========================================
+# 📝 Gemini読み込み用テキスト生成関数（印・点数・勝率・買い目）
+# ==========================================
+def build_race_mark_text_for_gemini(r_info: pd.Series, res_df: pd.DataFrame, track_cond: str, is_shinba: bool = False) -> str:
+    """Geminiにそのまま読ませるための構造化テキスト（1レース分）"""
+    place = r_info.get('place_name', '地方')
+    r_num = int(r_info.get('r_num', 1))
+    r_name = str(r_info.get('race_name', ''))
+    dist = r_info.get('distance', 1400)
+    surf = r_info.get('surface', 'ダ')
+    date_str = str(r_info.get('day_label', ''))
+
+    lines = [
+        f"[RACE] date={date_str} track={place} r={r_num} name={r_name} course={surf}{dist}m baba={track_cond}"
+    ]
+
+    if is_shinba or len(res_df) < 4:
+        lines.append("[STATUS] SKIP (shinba_or_insufficient_data)")
+        return "\n".join(lines) + "\n"
+
+    # 上位5頭（◎, ◯, ▲, △1, 注）を印・馬番・馬名・指数・生値・勝率・人気・オッズで出力
+    for idx in range(min(5, len(res_df))):
+        row = res_df.iloc[idx]
+        mark = row.get('印', '消')
+        u_num = int(float(row['馬番']))
+        name = row.get('馬名', '-')
+        score = float(row.get('base_score', 70.0))
+        raw_val = row.get('raw_score', np.nan)
+        raw_str = f"{float(raw_val):+.3f}" if pd.notna(raw_val) else "NA"
+        prob = float(row.get('win_prob', 0.0)) * 100
+        try:
+            pop_val = int(float(row.get('人気', 0)))
+            pop_str = str(pop_val) if pop_val > 0 else "NA"
+        except:
+            pop_str = "NA"
+        try:
+            odds_val = float(row.get('オッズ', 0))
+            odds_str = f"{odds_val:.1f}" if odds_val > 0 else "NA"
+        except:
+            odds_str = "NA"
+        lines.append(
+            f"{mark} {u_num:02d} {name} | score={score:.1f} raw={raw_str} prob={prob:.1f}% pop={pop_str} odds={odds_str}"
+        )
+
+    u1, u2, u3, u4 = [int(float(res_df.iloc[i]['馬番'])) for i in range(4)]
+    p12 = f"{min(u1,u2):02d}-{max(u1,u2):02d}"
+    p13 = f"{min(u1,u3):02d}-{max(u1,u3):02d}"
+    p14 = f"{min(u1,u4):02d}-{max(u1,u4):02d}"
+    p23 = f"{min(u2,u3):02d}-{max(u2,u3):02d}"
+    p24 = f"{min(u2,u4):02d}-{max(u2,u4):02d}"
+    lines.append(f"[BET_5PT] main={p12} sub={p13},{p14},{p23},{p24} rule=cut_main_if_odds_below_5.0")
+    return "\n".join(lines) + "\n"
+
+def build_all_races_mark_text_for_gemini(day_df: pd.DataFrame, track_cond: str) -> str:
+    """選択日の全競馬場・全レースをGemini読み込み用テキストに一括変換"""
+    if day_df.empty:
+        return ""
+    date_str = str(day_df['day_label'].iloc[0])
+    blocks = [
+        f"# KACHIKO_CHIHO_MARKS date={date_str} baba={track_cond} note=delta2_converted_to_chuu",
+        "# FORMAT: <mark> <umaban> <name> | score=<index> raw=<raw_score> prob=<win_prob%> pop=<pop> odds=<odds>",
+        ""
+    ]
+
+    for place in day_df['place_name'].unique():
+        place_df = day_df[day_df['place_name'] == place]
+        for r_num in sorted(place_df['r_num'].unique()):
+            r_row = place_df[place_df['r_num'] == r_num].iloc[0]
+            rid = str(r_row['race_id'])
+            res_df = render_race_predictions(rid, track_cond)
+            if res_df is None or res_df.empty:
+                continue
+            r_name = str(r_row.get('race_name', ''))
+            has_no_past = res_df['前走1_着順'].isna().all() or (res_df['前走1_着順'].astype(str).str.strip() == '').all()
+            is_shinba = ("新馬" in r_name) or has_no_past
+            blocks.append(build_race_mark_text_for_gemini(r_row, res_df, track_cond, is_shinba=is_shinba))
+            blocks.append("")
+
+    return "\n".join(blocks)
 
 def generate_main_table(disp_df: pd.DataFrame, course_info: Dict[str, Any], track_cond: str, is_shinba: bool = False) -> str:
     total_horses = len(disp_df)
@@ -531,7 +645,6 @@ t_id = str(st.session_state.get('selected_race_id') or '')
 valid_race_ids = set(day_df['race_id'].astype(str).unique())
 if t_id not in valid_race_ids:
     if not day_df.empty:
-        # デフォルトで選択日の最初のレースを表示（または未選択状態にする）
         st.session_state['selected_race_id'] = str(day_df['race_id'].iloc[0])
         t_id = st.session_state['selected_race_id']
     else:
@@ -551,6 +664,17 @@ if t_id:
     baba_options = ["良", "稍重", "重", "不良"]
     default_baba_idx = baba_options.index(csv_baba) if csv_baba in baba_options else 0
     track_condition = st.sidebar.radio("💧 想定馬場状態", options=baba_options, index=default_baba_idx)
+
+    # サイドバー：当日の全場・全レース一括DL（Gemini読み込み用）
+    all_mark_txt = build_all_races_mark_text_for_gemini(day_df, track_condition)
+    if all_mark_txt:
+        st.sidebar.download_button(
+            label="📥 全場・全レース印を一括DL (.txt)",
+            data=all_mark_txt.encode("utf-8"),
+            file_name=f"gemini_marks_all_{sel_date}.txt",
+            mime="text/plain",
+            use_container_width=True
+        )
 
     st.markdown("---")
     res_df = render_race_predictions(t_id, track_condition)
@@ -652,6 +776,16 @@ if t_id:
             {warn_html}
         </div>
         """, unsafe_allow_html=True)
+
+    # 選択中レースの印テキストをダウンロード（Gemini読み込み用）
+    single_mark_txt = build_race_mark_text_for_gemini(r_info, res_df, track_condition, is_shinba=is_shinba)
+    st.download_button(
+        label=f"📥 {place_name_val}{r_num_val}R の印・点数テキストをDL (.txt / Gemini用)",
+        data=single_mark_txt.encode("utf-8"),
+        file_name=f"gemini_mark_{sel_date}_{place_name_val}_{r_num_val}R.txt",
+        mime="text/plain",
+        use_container_width=True
+    )
 
     st.markdown("<div class='section-header'>📊 出走馬 AI指数・物理判定一覧（Python純正モデル）</div>", unsafe_allow_html=True)
     st.markdown(generate_main_table(res_df, course_info, track_condition, is_shinba=is_shinba), unsafe_allow_html=True)
